@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import CoreWLAN // NEU
 import Network // NEU: Für NWPathMonitor
+import AppKit
 
 struct WifiState: Codable {
     let ssid: String
@@ -30,6 +31,7 @@ class BackupManager: ObservableObject {
         loadSettings()
         setupNetworkMonitoring() // Starte den Event-Sensor
         startStatusTimer()       // Starte den Status-Timer für die JSONs
+        startHeartbeat()
     }
     
     func loadSettings() {
@@ -197,5 +199,23 @@ class BackupManager: ObservableObject {
             }
         }
         return nil
+    }
+    
+    private func startHeartbeat() {
+        // 1. Der reguläre Heartbeat (für den normalen Betrieb)
+        Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
+            self?.updateWifiState()
+        }
+        
+        // 2. SOFORT-UPDATE: Wenn der Mac aufwacht oder entsperrt wird
+        // Das weckt die App aus dem App-Nap und erzeugt direkt einen frischen Zeitstempel
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.updateWifiState()
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.updateWifiState()
+        }
     }
 }
