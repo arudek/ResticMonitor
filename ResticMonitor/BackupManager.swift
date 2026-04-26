@@ -13,11 +13,9 @@ class BackupManager: ObservableObject {
     // @Published sorgt dafür, dass sich die UI sofort neu zeichnet, wenn sich Jobs ändern
     @Published var jobs: [UIStatus] = []
     @Published var pauseUntil: Date? = nil // Speichert das Ende der Pause
-    @Published var settings: Settings = Settings()
-    
-    @Published var currentSSID: String? = nil // NEU: Die UI kann sich hier bedienen
-    
-    private let settingsPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".restic/settings.json")
+    @Published var profiles: Profiles = Profiles()
+    @Published var currentSSID: String? = nil
+    private let profilesPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".restic/profiles.json")
     private let wifiStatePath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".restic/wifi_state.json")
     
     private var timer: Timer?
@@ -28,22 +26,26 @@ class BackupManager: ObservableObject {
     private var statusTimer: Timer?
     
     init() {
-        loadSettings()
+        loadProfiles()
         setupNetworkMonitoring() // Starte den Event-Sensor
         startStatusTimer()       // Starte den Status-Timer für die JSONs
         startHeartbeat()
     }
     
-    func loadSettings() {
-        if let data = try? Data(contentsOf: settingsPath),
-           let loaded = try? JSONDecoder().decode(Settings.self, from: data) {
-            self.settings = loaded
+    func loadProfiles() {
+        if let data = try? Data(contentsOf: profilesPath),
+           let decoded = try? JSONDecoder().decode(Profiles.self, from: data) {
+            DispatchQueue.main.async {
+                self.profiles = decoded
+            }
         }
     }
     
-    func saveSettings() {
-        if let data = try? JSONEncoder().encode(settings) {
-            try? data.write(to: settingsPath, options: .atomic)
+    func saveProfiles() {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys] // Macht die JSON schön lesbar
+        if let data = try? encoder.encode(self.profiles) {
+            try? data.write(to: profilesPath, options: .atomic)
         }
     }
 
@@ -122,9 +124,9 @@ class BackupManager: ObservableObject {
     // Ermittelt den "Gesamtzustand" für das Menüleisten-Icon
     var overallState: String {
         if jobs.isEmpty { return "idle" }
-        if jobs.contains(where: { $0.state == "error" }) { return "error" }
         if jobs.contains(where: { $0.state == "running" }) { return "running" }
         if jobs.contains(where: { $0.state == "paused" }) { return "paused" }
+        if jobs.contains(where: { $0.state == "error" }) { return "error" }
         return "success"
     }
     

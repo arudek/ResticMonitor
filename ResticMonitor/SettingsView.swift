@@ -17,7 +17,7 @@ struct SettingsView: View {
             // --- HEADER ---
             HStack {
                 Button(action: {
-                    manager.saveSettings()
+                    manager.saveProfiles()
                     showSettings = false
                 }) {
                     HStack(spacing: 4) { Image(systemName: "chevron.left"); Text("Zurück") }.foregroundColor(.accentColor)
@@ -37,7 +37,7 @@ struct SettingsView: View {
                     // SEKTION: ENERGIE
                     VStack(alignment: .leading, spacing: 6) {
                         Text("ENERGIE").font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).padding(.leading, 4)
-                        Toggle("Backups im Batteriebetrieb erlauben", isOn: $manager.settings.allow_on_battery)
+                        Toggle("Backups im Batteriebetrieb erlauben", isOn: $manager.profiles.global.allow_on_battery)
                             .toggleStyle(.switch).padding().background(Color(NSColor.controlBackgroundColor)).cornerRadius(8)
                     }
                     
@@ -47,15 +47,15 @@ struct SettingsView: View {
                         
                         VStack(spacing: 0) {
                             // 1. Liste
-                            if manager.settings.allowed_ssids.isEmpty {
+                            if manager.profiles.global.allowed_ssids.isEmpty {
                                 Text("Keine Einschränkung. Backups werden in jedem WLAN gestartet.").font(.caption).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding()
                             } else {
-                                ForEach(manager.settings.allowed_ssids, id: \.self) { ssid in
+                                ForEach(manager.profiles.global.allowed_ssids, id: \.self) { ssid in
                                     HStack {
                                         Image(systemName: "wifi").foregroundColor(.blue)
                                         Text(ssid).font(.system(size: 13))
                                         Spacer()
-                                        Button(action: { manager.settings.allowed_ssids.removeAll(where: { $0 == ssid }) }) {
+                                        Button(action: { manager.profiles.global.allowed_ssids.removeAll(where: { $0 == ssid }) }) {
                                             Image(systemName: "minus.circle.fill").foregroundColor(.red)
                                         }.buttonStyle(.plain)
                                     }.padding(); Divider()
@@ -63,7 +63,7 @@ struct SettingsView: View {
                             }
                             
                             // 2. Smart-Vorschlag (Liest nun direkt aus dem Manager!)
-                            if let current = manager.currentSSID, !manager.settings.allowed_ssids.contains(current) {
+                            if let current = manager.currentSSID, !manager.profiles.global.allowed_ssids.contains(current) {
                                 HStack {
                                     Image(systemName: "sparkles").foregroundColor(.orange)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -71,7 +71,7 @@ struct SettingsView: View {
                                         Text(current).font(.system(size: 13, weight: .bold))
                                     }
                                     Spacer()
-                                    Button("Hinzufügen") { manager.settings.allowed_ssids.append(current) }
+                                    Button("Hinzufügen") { manager.profiles.global.allowed_ssids.append(current) }
                                         .buttonStyle(.borderedProminent).controlSize(.small).tint(.green)
                                 }.padding().background(Color.green.opacity(0.05)); Divider()
                             }
@@ -101,8 +101,8 @@ struct SettingsView: View {
     
     private func addWLAN() {
         let trimmed = newSSID.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty && !manager.settings.allowed_ssids.contains(trimmed) {
-            manager.settings.allowed_ssids.append(trimmed)
+        if !trimmed.isEmpty && !manager.profiles.global.allowed_ssids.contains(trimmed) {
+            manager.profiles.global.allowed_ssids.append(trimmed)
             newSSID = ""
         }
     }
