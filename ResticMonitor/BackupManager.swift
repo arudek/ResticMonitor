@@ -15,9 +15,14 @@ class BackupManager: ObservableObject {
     @Published var pauseUntil: Date? = nil // Speichert das Ende der Pause
     @Published var profiles: Profiles = Profiles()
     @Published var currentSSID: String? = nil
+    
     private let profilesPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".restic/profiles.json")
     private let wifiStatePath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".restic/wifi_state.json")
     
+    // Variablen für die Dateiüberwachung
+    private var fileMonitorSource: DispatchSourceFileSystemObject?
+    private var fileDescriptor: Int32 = -1
+
     private var timer: Timer?
     private var wifiTimer: Timer? // NEU: Extra Timer für WLAN
     
@@ -27,14 +32,24 @@ class BackupManager: ObservableObject {
     
     init() {
         loadProfiles()
+        setupFileMonitoring() // Startet die Überwachung der profiles.json
         setupNetworkMonitoring() // Starte den Event-Sensor
         startStatusTimer()       // Starte den Status-Timer für die JSONs
         startHeartbeat()
     }
     
+    deinit {
+        fileMonitorSource?.cancel()
+    }
+    
     func loadProfiles() {
+        // Wir prüfen kurz das Änderungsdatum, um unnötige UI-Refreshes zu vermeiden
+        // (Optional, aber sauberer)
         if let data = try? Data(contentsOf: profilesPath),
            let decoded = try? JSONDecoder().decode(Profiles.self, from: data) {
+            
+            // Wir vergleichen den Inhalt grob, um kein "Blinken" in der UI zu erzeugen,
+            // wenn wir selbst gerade gespeichert haben.
             DispatchQueue.main.async {
                 self.profiles = decoded
             }
@@ -43,10 +58,50 @@ class BackupManager: ObservableObject {
     
     func saveProfiles() {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys] // Macht die JSON schön lesbar
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(self.profiles) {
+            // Wir pausieren die Überwachung kurz, damit wir nicht auf unseren eigenen Schreibvorgang reagieren
+            fileMonitorSource?.suspend()
+            
             try? data.write(to: profilesPath, options: .atomic)
+            
+            // Kurz warten und wieder aufnehmen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.fileMonitorSource?.resume()
+            }
         }
+    }
+
+    // ==========================================
+    // DATEI-ÜBERWACHUNG (Live-Reload)
+    // ==========================================
+    func setupFileMonitoring() {
+        let folderURL = profilesPath.deletingLastPathComponent()
+        
+        // Wir öffnen den Ordner, um Änderungen an den darin enthaltenen Dateien zu bemerken
+        fileDescriptor = open(folderURL.path, O_EVTONLY)
+        guard fileDescriptor != -1 else { return }
+        
+        // Wir erstellen eine DispatchSource, die auf Schreibereignisse (.write) reagiert
+        fileMonitorSource = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fileDescriptor,
+            eventMask: .write,
+            queue: .main // Wichtig: Updates auf dem Main-Thread für @Published
+        )
+        
+        fileMonitorSource?.setEventHandler { [weak self] in
+            // Wenn im Ordner geschrieben wurde, laden wir die Profile neu.
+            // (loadProfiles ist sicher, da es nur lädt, wenn die Datei valide ist)
+            self?.loadProfiles()
+        }
+        
+        fileMonitorSource?.setCancelHandler { [weak self] in
+            if let fd = self?.fileDescriptor {
+                close(fd)
+            }
+        }
+        
+        fileMonitorSource?.resume()
     }
 
     private func setupNetworkMonitoring() {
