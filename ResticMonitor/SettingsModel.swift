@@ -57,4 +57,6 @@ struct JobProfile: Codable {
     var post_hook: String?
     var check_subset: Int?
     var launch_daemon: String?
+    var bw_limit: String?
+    var low_priority: Bool?
 }
