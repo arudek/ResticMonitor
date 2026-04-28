@@ -142,13 +142,14 @@ struct JobRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(job.job_name.uppercased()).font(.system(size: 13, weight: .bold))
                     
+                    let isOld = isBackupOld(isoString: job.last_success)
                     // NEU: Letzter Erfolg integriert
                     HStack(spacing: 4) {
                         Image(systemName: "clock")
-                        Text(formatLastSuccess(job.last_success))
+                        Text(formatRelativeDate(isoString: job.last_success))
                     }
                     .font(.system(size: 10))
-                    .foregroundColor(job.state == "error" ? .white.opacity(0.8) : .secondary)
+                    .foregroundColor(isOld ? .red : (job.state == "error" ? .white.opacity(0.8) : .secondary))
                 }
                 
                 Spacer()
@@ -231,15 +232,46 @@ struct JobRowView: View {
         }
     }
     
-    private func formatLastSuccess(_ isoString: String?) -> String {
+//    private func formatLastSuccess(_ isoString: String?) -> String {
+//        guard let isoString = isoString, !isoString.isEmpty else { return "Nie" }
+//        let formatter = ISO8601DateFormatter()
+//        guard let date = formatter.date(from: isoString) else { return "Unbekannt" }
+//        
+//        let displayFormatter = DateFormatter()
+//        displayFormatter.dateStyle = .medium // z.B. "17.04.2026"
+//        displayFormatter.timeStyle = .short  // z.B. "14:30"
+//        return displayFormatter.string(from: date)
+//    }
+    
+    func formatRelativeDate(isoString: String?) -> String {
         guard let isoString = isoString, !isoString.isEmpty else { return "Nie" }
-        let formatter = ISO8601DateFormatter()
-        guard let date = formatter.date(from: isoString) else { return "Unbekannt" }
         
-        let displayFormatter = DateFormatter()
-        displayFormatter.dateStyle = .medium // z.B. "17.04.2026"
-        displayFormatter.timeStyle = .short  // z.B. "14:30"
-        return displayFormatter.string(from: date)
+        // 1. ISO-String in ein echtes Swift-Date umwandeln
+        let isoFormatter = ISO8601DateFormatter()
+        guard let date = isoFormatter.date(from: isoString) else { return isoString }
+        
+        // 2. Das absolute Datum formatieren (z.B. "26.04. 15:30")
+        let absoluteFormatter = DateFormatter()
+        absoluteFormatter.dateFormat = "dd.MM. HH:mm"
+        let absoluteString = absoluteFormatter.string(from: date)
+        
+        // 3. Den relativen Text erzeugen (z.B. "vor 2 Stunden")
+        let relativeFormatter = RelativeDateTimeFormatter()
+        relativeFormatter.locale = Locale(identifier: "de_DE") // Auf Deutsch erzwingen
+        relativeFormatter.dateTimeStyle = .named // Nutzt "gestern" statt "vor 1 Tag"
+        
+        let relativeString = relativeFormatter.localizedString(for: date, relativeTo: Date())
+        
+        // 4. Beides zusammenfügen
+        return "\(absoluteString) (\(relativeString))"
+    }
+    
+    func isBackupOld(isoString: String?) -> Bool {
+        guard let isoString = isoString,
+              let date = ISO8601DateFormatter().date(from: isoString) else { return true } // Wenn kein Datum da ist, ist es "alt/fehlerhaft"
+        
+        // Wenn das Backup älter als 24 Stunden (86400 Sekunden) ist, gibt er true zurück
+        return Date().timeIntervalSince(date) > 86400
     }
 
     private var backgroundColor: Color {
